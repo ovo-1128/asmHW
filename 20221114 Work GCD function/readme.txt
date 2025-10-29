@@ -1,0 +1,1 @@
+Implement the GCD function in assembly lanugage and write a test program that calls the function five times, passing it different values. Display all results on the screen.

@@ -1,0 +1,620 @@
+; AddTwo.asm - adds two 32-bit integers.
+; Chapter 3 example
+
+.386
+.model flat,stdcall
+.stack 4096
+ExitProcess proto,dwExitCode:dword
+
+include Irvine32.inc
+
+EXTERN InputNum@0:proc
+InputNum equ InputNum@0
+
+TAB = 9
+
+.data
+str1 byte "請輸入1~4:",0
+str2 byte "1. 模擬威力彩開獎號碼:",0
+str3 byte "2. 計算第一個選號區號碼的總和:",0
+str4 byte "3. 計算第一個選號區號碼的平均值:",0
+str5 byte "4. 結束!",0
+str6 byte "輸入錯誤! 請輸入1~4:",0
+str7 byte "威力彩第一區六個1~38號碼如下:",0
+str8 byte "威力彩第二區一個1~8號碼如下:",0
+str9 byte "第一個選號區號碼的總和為:",0
+str10 byte "第一個選號區號碼的平均值為:",0
+str11 byte "第一個選號區號碼的總和為0 請先計算第一個選號區號碼的總和",0
+str12 byte "商為:",0
+str13 byte "餘數為:",0
+
+num dd ?
+com dd ?
+sum dd 0
+
+.code
+main proc
+push num
+push offset str5
+push offset str4
+push offset str3
+push offset str2
+push offset str1
+call InputNum
+call Random
+
+exit
+invoke ExitProcess,0
+main endp
+
+Random proc
+.IF(num > 4) || (num < 1)
+mov edx, offset str6
+call WriteString
+call ReadInt
+mov num, eax
+call Crlf
+call Random
+
+.ELSEIF(num == 1)
+mov edx, offset str7
+call WriteString
+call Crlf
+mov ecx,6
+call Randomize
+L1:mov eax,38
+call RandomRange
+add eax,1
+add sum,eax
+call WriteInt
+mov al,TAB
+call WriteChar
+loop L1
+call Crlf
+
+mov edx, offset str8
+call WriteString
+call Crlf
+call Randomize
+mov eax,8
+call RandomRange
+add eax,1
+call WriteInt
+mov al,TAB
+call WriteChar
+call Crlf
+call First
+
+.ELSEIF(num == 2) || (num == 3)
+mov edx, offset str11
+call WriteString
+.ENDIF
+call Crlf
+ret
+Random endp
+
+First proc
+call ReadInt
+mov com, eax
+call Crlf
+.IF(com == 2)
+mov eax,sum
+mov edx, offset str9
+call WriteString
+call WriteInt
+call Crlf
+call First
+
+.ELSEIF(com == 3)
+mov edx, offset str10
+call WriteString
+mov edx, offset str12
+call WriteString
+mov edx,0
+mov eax,sum
+mov ecx,6
+div ecx
+call WriteInt
+mov eax,edx
+mov edx, offset str13
+call WriteString
+call WriteInt
+call Crlf
+call First
+.ENDIF
+call Crlf
+ret
+First endp
+
+end main
+
+
+
+
+
+
+TITLE Chapter 11 Exercise 2                       (StringIO.asm)
+
+Comment !
+Description: Write a program that inputs the following information from
+the user, using the Win32 ReadConsole function: First name, last name,
+age, phone number. Redisplay the same information with labels and
+attractive formatting, using the Win32 WriteConsole function. Do not
+use any procedures from the Irvine32 library.
+!
+
+INCLUDE Irvine32.inc
+
+AskInfo PROTO,
+  messageSize:DWORD,
+  messagePtr:PTR DWORD,
+  bufferSize:DWORD,
+  bufferPtr:PTR DWORD
+
+DisplayInfo PROTO,
+  labelSize:DWORD,
+  labelPtr:PTR DWORD,
+  infoSize:DWORD,
+  infoPtr:PTR DWORD
+
+Screen_Cols = 80
+
+.data
+firstNameStr BYTE "Please enter your first name: "
+lastNameStr  BYTE "Please enter your last name: "
+ageStr       BYTE "Please enter your age: "
+phoneStr     BYTE "Please enter your phone number: "
+
+messagePtrs  DWORD OFFSET firstNameStr, SIZEOF firstNameStr
+	DWORD OFFSET lastNameStr, SIZEOF lastNameStr
+	DWORD OFFSET ageStr, SIZEOF ageStr
+	DWORD OFFSET phoneStr, SIZEOF phoneStr
+Items = ($ - messagePtrs ) / ( TYPE messagePtrs * 2 )
+
+firstNameLabel BYTE "First name: "
+lastNameLabel  BYTE "Last Name: "
+ageLabel       BYTE "Age: "
+phoneLabel     BYTE "Phone: "
+
+labelPtrs DWORD OFFSET firstNameLabel, SIZEOF firstNameLabel
+	DWORD OFFSET lastNameLabel, SIZEOF lastNameLabel
+	DWORD OFFSET ageLabel, SIZEOF ageLabel
+	DWORD OFFSET phoneLabel, SIZEOF phoneLabel
+
+EntrySize = 30	; bytes per item (including end of line)
+userInfo BYTE Items * EntrySize DUP(0)
+
+stdOutHandle DWORD 0
+bytesWritten DWORD 0
+stdInHandle  DWORD 0
+bytesRead    DWORD 0
+
+.code
+main PROC
+
+	; Get handle to standard output
+	INVOKE GetStdHandle, STD_OUTPUT_HANDLE
+	mov stdOutHandle, eax	; save console handle
+
+	; Get handle to standard input
+	INVOKE GetStdHandle, STD_INPUT_HANDLE
+	mov stdInHandle, eax	; save standard input handle
+
+	; Get info from user
+	mov esi, OFFSET messagePtrs
+	mov edi, OFFSET userInfo
+	mov ecx, ITEMS	; counter
+
+GET_INFO_LOOP:
+	INVOKE AskInfo,[esi + TYPE DWORD],			; message size
+	  [esi],				; pointer to message
+	  EntrySize,	; size of entry
+	  edi	; pointer to item in userInfo Array
+
+	add esi, 8	; two double words per item
+	add edi, EntrySize	; next entry
+	loop GET_INFO_LOOP
+
+	call NewLine	; carriage return and line feed
+
+	; Display info
+	mov esi, OFFSET labelPtrs
+	mov edi, OFFSET userInfo
+	mov ecx, ITEMS	; counter
+
+DISPLAY_INFO_LOOP:
+	INVOKE DisplayInfo,[esi + TYPE DWORD],		; label size
+	  [esi],					; pointer to label
+	  EntrySize,	; size of entry
+	  edi	; pointer to item in userInfo Array
+
+	add esi, 8	; two double words per item
+	add edi, EntrySize	; next entry
+	loop DISPLAY_INFO_LOOP
+
+	INVOKE ExitProcess, 0	; exit the program
+main ENDP
+
+;-------------------------------------------------------
+AskInfo PROC,
+  messageSize:DWORD,
+  messagePtr:PTR DWORD,
+  bufferSize:DWORD,
+  bufferPtr:PTR DWORD
+;
+; Writes a message asking the user for an item,
+; and reads a string from the user
+; Receives: size of message, pointer to message
+;	size of buffer, pointer to buffer
+; Returns: string read in memory pointed by bufferPtr
+;-------------------------------------------------------
+
+	pushad
+
+	; Ask for the an item
+	INVOKE WriteConsole,
+	  stdOutHandle,
+	  messagePtr,	; pointer to string
+	  messageSize,	; length of string
+	  ADDR bytesWritten,	; returns num bytes written
+	  0	; not used
+
+	; Get user input
+	INVOKE ReadConsole,
+	  stdInHandle,
+	  bufferPtr,	; pointer to string buffer
+	  bufferSize, 	; number of chars to read
+	  ADDR bytesRead,
+	  0
+
+	popad
+	ret
+AskInfo ENDP
+
+;-------------------------------------------------------
+DisplayInfo PROC,
+  labelSize:DWORD,
+  labelPtr:PTR DWORD,
+  infoSize:DWORD,
+  infoPtr:PTR DWORD
+;
+; Displays a message with a label
+; Receives: size of label, pointer to label
+;	size of message, pointer to message
+; Returns: nothing
+;-------------------------------------------------------
+
+	pushad
+
+	; Center the message
+	mov eax, Screen_Cols
+	sub eax, labelSize
+	sub eax, infoSize
+	sub eax, Screen_Cols / 6	; center
+	mov dl, al	; column for first character
+	call Goto_X	; locate cursor
+
+	; Display the label
+	INVOKE WriteConsole,
+	  stdOutHandle,
+	  labelPtr,	; pointer to string
+	  labelSize,	; length of string
+	  ADDR bytesWritten,	; returns number of bytes written
+	  0	; not used
+
+	; Display the message
+	INVOKE WriteConsole,
+	  stdOutHandle,
+	  infoPtr,	; pointer to string
+	  infoSize,	; length of string
+	  ADDR bytesWritten,	; returns number of bytes written
+	  0	; not used
+
+	call NewLine	; carriage return and line feed
+
+	popad
+	ret
+DisplayInfo ENDP
+
+;-------------------------------------------------------
+NewLine PROC USES eax
+;
+; Calls WriteConsole in the Win32 API
+; and inserts a carriage return and a line feed
+; Receives: nothing
+; Returns: nothing
+;-------------------------------------------------------
+.data
+	endl BYTE 0Dh,0Ah	; end of line sequence
+.code
+
+	INVOKE WriteConsole,
+	  stdOutHandle,	; output handle
+	  ADDR endl,	; pointer to string
+	  SIZEOF endl,	; length of string
+	  ADDR bytesWritten,
+	  0	; not used
+
+	ret
+NewLine ENDP
+
+;--------------------------------------------------
+Goto_X PROC
+;
+; Move the cursor to a column in the screen
+; Receives: DL = screen column
+; Returns: nothing
+;-----------------------------------------------------
+.data
+	cursor_Position COORD <>
+	cursor_Info CONSOLE_SCREEN_BUFFER_INFO <>
+.code
+	pushad
+
+	movzx ax, dl		; x coordinate ( column )
+	mov cursor_Position.X, ax
+
+	; Read cursor information
+	INVOKE GetConsoleScreenBufferInfo,
+	  stdOutHandle,		; screen handle
+	  ADDR cursor_Info		; structure to store cursor info
+
+	mov ax, cursor_Info.dwCursorPosition.Y	; get current row
+	mov cursor_Position.Y, ax
+
+	INVOKE SetConsoleCursorPosition,
+	  stdOutHandle,
+	  cursor_Position
+
+	popad
+	ret
+Goto_X ENDP
+END main
+
+
+
+
+
+
+
+
+; Chapter 11 Exercise 8                     (BlockAnimation.asm)
+
+Comment !
+Description: Write a program that draws a small square on the
+screen using several blocks (ASCII code DBh) in color. Move
+the square around the screen in randomly generated directions.
+Use a fixed delay value of 100 ms. Optional: Use a randomly
+generated delay value between 10 ms and 100 ms.
+Challenge: make the xyPosition variable a parameter in the 
+DrawSquare and MoveSquare procedures. 
+!
+
+INCLUDE Irvine32.inc
+
+DrawSquare PROTO,
+	colorPtr:PTR WORD
+
+SquareWidth = 10
+SquareHeight = 5
+
+.data
+xyPosition COORD <30,7>
+color WORD SquareWidth DUP(0Fh)
+blank WORD SquareWidth DUP(0)
+
+.code
+main PROC
+
+	call ClrScr
+	call Randomize	; seed the random number generator
+	call ChooseColor
+
+; The specifications don't provide for a way to stop
+; the program, so we will arbitrarily put in a loop
+; count of 50.
+	mov ecx,50	; loop 50 times
+
+L1:	INVOKE DrawSquare,
+	  ADDR color
+
+	call DelayNextMove
+	INVOKE DrawSquare,
+	  ADDR blank
+
+	call MoveSquare
+	call ChooseColor
+	loop L1	; infinite loop
+
+	exit
+main ENDP
+
+;------------------------------------------------------
+DrawSquare PROC USES eax ecx edx,
+	colorPtr:PTR WORD
+;
+; Draws a small square on the screen using several
+; blocks (ASCII code DBh) in color. xyPosition holds
+; the Coordinates of the upper left corner.
+; Receives: pointer to array with color attributes.
+; Returns:  nothing
+;------------------------------------------------------
+.data
+square BYTE SquareWidth DUP(0DBh)
+outputHandle DWORD 0
+bytesWritten DWORD 0
+pCount DWORD 0
+.code
+
+	; Get the console ouput handle:
+	INVOKE GetStdHandle, STD_OUTPUT_HANDLE
+	mov outputHandle, eax	; save console handle
+
+	mov  dx, xyPosition.Y	; save position
+	push edx	; save y pos
+	mov  ecx, SquareHeight	; number of lines in body
+
+L1:	push ecx	; save counter
+
+	;write color attribute
+	INVOKE WriteConsoleOutputAttribute,
+	   outputHandle,	; console output handle
+	   colorPtr,	; pointer to the square
+	   SquareWidth,	; width of square
+	   xyPosition,	; coordinates of first char
+	   ADDR pCount	; output count
+
+	;write block characters
+	INVOKE WriteConsoleOutputCharacter,
+	   outputHandle,	; console output handle
+	   ADDR square,	; pointer to the square
+	   SquareWidth,	; width of square
+	   xyPosition,	; coordinates of first char
+	   ADDR pCount	; output count
+
+	inc xyPosition.Y	; next line
+	pop ecx	; restore counter
+	loop L1
+	pop edx	; restore y position
+	mov xyPosition.Y, dx	; restore position
+
+	ret
+DrawSquare ENDP
+
+;------------------------------------------------
+ChooseColor PROC USES eax ecx esi
+;
+; Selects a color between 1 and 16
+; Receives: nothing
+; Returns: color chosen in the array color
+;-----------------------------------------------
+
+	mov eax, 16	; range of random numbers ( 0 - 15 )
+	call RandomRange	; EAX = Random number
+	inc eax	; no color 0 (black)
+	mov esi, OFFSET color	; pointer to color array
+	mov ecx, SquareWidth	; length of the array
+
+L1:	mov [esi], ax	; save color
+	add esi, 2	; next word in array
+	loop L1
+
+	ret
+ChooseColor ENDP
+
+;------------------------------------------------------
+MoveSquare PROC USES eax
+;
+; Move the square around the screen in randomly-
+; generated directions.Updates the xyPosition variable.
+; Receives: nothing
+; Returns: nothing
+;-------------------------------------------------------
+
+	mov eax, 40	; Range of random numbers (0-39)
+	call RandomRange	; EAX = Random number
+	.IF eax < 10
+	  inc xyPosition.X	; move right
+	.ELSEIF eax < 20
+	  dec xyPosition.X	; move left
+	.ELSEIF eax < 30
+	  dec xyPosition.Y	; move up
+	.ELSE	; EAX < 40
+	  inc xyPosition.Y	; move down
+	.ENDIF
+
+	ret
+MoveSquare ENDP
+
+;------------------------------------------------
+DelayNextMove PROC USES eax
+;
+; Randomly delays the program's execution for
+; a period between 10 ms and 100 ms.
+; Receives: nothing
+; Returns:  nothing
+;-----------------------------------------------
+
+	mov eax, 91	; range of random numbers ( 0 - 90 )
+	call RandomRange	; EAX = Random number
+	add eax, 10	; range ( 10 - 100 ms )
+	call Delay
+
+	ret
+DelayNextMove ENDP
+END main
+
+
+
+; Chapter 11 Exercise 5                         (DrawBox.asm)
+
+Comment !
+Description: Draw a box on the screen using line-drawing characters
+from the character set listed on the inside back cover of your book.
+Hint: Use the WriteConsoleOutputCharacter function.
+
+Instructors: a possible enhancement to this would be to use the
+code in this program to create a procedure with input parameters.
+Use it to draw multiple boxes at different locations.
+!
+
+INCLUDE Irvine32.inc
+
+BoxWidth = 20
+BoxHeight = 14
+
+.data
+boxTop    BYTE 02Eh, (BoxWidth - 2) DUP(02Eh), 0BFh
+boxBody   BYTE 0B3h, (BoxWidth - 2) DUP(' '), 0B3h
+boxBottom BYTE 0C0h, (BoxWidth - 2) DUP(0C4h), 0D9h
+
+outputHandle DWORD 0
+bytesWritten DWORD 0
+count DWORD 0
+xyPosition COORD <10,5>
+
+.code
+main PROC
+
+	; Get the console ouput handle
+	INVOKE GetStdHandle, STD_OUTPUT_HANDLE
+	mov outputHandle, eax	; save console handle
+
+	; draw top of the box
+	INVOKE WriteConsoleOutputCharacter,
+	   outputHandle,	; console output handle
+	   ADDR boxTop,	; pointer to the top box line
+	   BoxWidth,	; size of box line
+	   xyPosition,	; coordinates of first char
+	   ADDR count	; output count
+
+	inc xyPosition.Y	; next line
+
+	mov ecx, (BoxHeight - 2)	; number of lines in body
+L1:	push ecx	; save counter
+	INVOKE WriteConsoleOutputCharacter,
+	   outputHandle,	; console output handle
+	   ADDR boxBody,	; pointer to the box body
+	   BoxWidth,	; size of box line
+	   xyPosition,	; coordinates of first char
+	   ADDR count	; output count
+
+	inc xyPosition.Y	; next line
+	pop ecx	; restore counter
+	loop L1
+
+	; draw bottom of the box
+	INVOKE WriteConsoleOutputCharacter,
+	   outputHandle,	; console output handle
+	   ADDR boxBottom,	; pointer to the bottom of the box
+	   BoxWidth,	; size of box line
+	   xyPosition,	; coordinates of first char
+	   ADDR count	; output count
+
+	exit
+main ENDP
+END main
+
+
+
+

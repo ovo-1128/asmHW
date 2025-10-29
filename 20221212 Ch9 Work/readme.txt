@@ -1,0 +1,1 @@
+Rewrite the binary search procedure shown in the chapter 9 by using registers for mid, first, and last local variavles. 
